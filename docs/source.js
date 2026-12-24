@@ -3,7 +3,7 @@ const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
 const GAMMA = 'https://gamma-api.polymarket.com';
 const CLOB = 'https://clob.polymarket.com';
 const LEAGUES = [
-  'eng.1', 'ita.1', 'ger.1', 'uefa.champions', 'uefa.europa', 'uefa.europa.conf',
+  'eng.1', 'ita.1', 'ger.1', 'esp.1', 'fra.1', 'usa.1', 'uefa.champions', 'uefa.europa', 'uefa.europa.conf',
   'eng.fa', 'eng.league_cup', 'ita.coppa_italia', 'ger.dfb_pokal',
 ];
 // Если между покупкой и продажей больше 10 центов, рынок пустой и цена ничего не значит.
@@ -25,7 +25,9 @@ export function matchStatus({ type, period }) {
 }
 
 const STOP = new Set(['fc', 'afc', 'cf', 'ac', 'as', 'ss', 'ssc', 'sc', 'the']);
-const words = (name) => new Set(
+const CITY = { munchen: 'munich', koln: 'cologne', praha: 'prague', lyonnais: 'lyon' };
+const words = (name) => new Set([...rawWords(name)].map((w) => CITY[w] ?? w));
+const rawWords = (name) => new Set(
   name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]+/g)?.filter((w) => !STOP.has(w)) ?? [],
 );
 /** «Leeds United» и «Leeds United FC» это одна команда, «Manchester City» и «Manchester United» разные. */
@@ -67,11 +69,18 @@ export function parseSummary(summary) {
   };
 }
 
+const eventTeam = (event, side) => event.teams?.find((t) => t.ordering === side)?.name ?? '';
+
+/**
+ * events: матчи с тем же временем начала. Команда не играет два матча сразу, поэтому
+ * достаточно одного совпавшего названия: второе источники могут писать по-разному.
+ */
 export function findCornerEvent(events, match) {
-  return events.find((e) => {
-    const team = (o) => e.teams?.find((t) => t.ordering === o)?.name ?? '';
-    return e.slug?.endsWith('-total-corners') && sameTeam(team('home'), match.home.name) && sameTeam(team('away'), match.away.name);
-  });
+  const corners = events.filter((e) => e.slug?.endsWith('-total-corners'));
+  const hits = (e) => ['home', 'away'].filter((s) => sameTeam(eventTeam(e, s), match[s].name)).length;
+  const both = corners.find((e) => hits(e) === 2);
+  const one = corners.filter((e) => hits(e) === 1);
+  return both ?? (one.length === 1 ? one[0] : undefined);
 }
 
 /** Коэффициент по лучшей цене покупки или null, если рынок пустой. */
@@ -93,8 +102,8 @@ export function createSource(fetchFn = (...args) => fetch(...args)) {
     if (!res.ok) throw new Error(`${new URL(url).hostname}: HTTP ${res.status}`);
     return res.json();
   }
-  // ESPN ведёт расписание по времени Нью-Йорка.
-  const espnDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()).replaceAll('-', '');
+  // ESPN ведёт расписание по времени Нью-Йорка. Сдвиг на 4 часа: поздние матчи MLS идут и после полуночи.
+  const espnDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(Date.now() - 4 * 3_600_000)).replaceAll('-', '');
   const summary = async (id) => parseSummary(await get(`${ESPN}/all/summary?event=${id}`));
 
   return {
@@ -120,7 +129,7 @@ export function createSource(fetchFn = (...args) => fetch(...args)) {
         + `&start_time_min=${around(-10)}&start_time_max=${around(10)}`);
       const event = findCornerEvent(events, match);
       const markets = (event?.markets ?? []).filter((m) => m.sportsMarketType === 'soccer_team_total_corners'
-        && m.acceptingOrders && !m.closed && sameTeam(m.groupItemTitle.split(' Corners:')[0], match[side].name));
+        && m.acceptingOrders && !m.closed && m.groupItemTitle.split(' Corners:')[0] === eventTeam(event, side));
       const quotes = await Promise.all(markets.map(async (m) => {
         const over = JSON.parse(m.outcomes).indexOf('Over');
         const token = JSON.parse(m.clobTokenIds)[over];

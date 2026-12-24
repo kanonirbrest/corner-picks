@@ -91,6 +91,12 @@ test('Polymarket: команды и пустой стакан', () => {
   const event = { slug: 'epl-a-b-total-corners', teams: [{ ordering: 'away', name: 'Leeds United FC' }, { ordering: 'home', name: 'Aston Villa FC' }] };
   assert.equal(findCornerEvent([event], { home: { name: 'Aston Villa' }, away: { name: 'Leeds United' } }), event);
   assert.equal(findCornerEvent([event], { home: { name: 'Leeds United' }, away: { name: 'Aston Villa' } }), undefined);
+  assert.ok(sameTeam('Bayern Munich', 'FC Bayern München') && sameTeam('FC Cologne', '1. FC Köln'));
+  // Одного совпавшего названия хватает, но только если оно указывает на один матч.
+  const lyon = { home: { name: 'Troyes' }, away: { name: 'Lyon' } };
+  const troyes = { slug: 'fl1-x-total-corners', teams: [{ ordering: 'home', name: 'ES Troyes AC' }, { ordering: 'away', name: 'Olympique Lyonnais' }] };
+  assert.equal(findCornerEvent([event, troyes], lyon), troyes);
+  assert.equal(findCornerEvent([troyes, { ...troyes }], lyon), undefined);
   const book = (bid, ask) => ({ bids: [{ price: '0.01' }, { price: bid }], asks: [{ price: '0.99' }, { price: ask }] });
   assert.equal(oddFromBook(book('0.55', '0.625')), 1.6);
   assert.equal(oddFromBook(book('0.35', '0.97')), null);
