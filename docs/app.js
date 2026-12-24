@@ -135,5 +135,6 @@ $('file').addEventListener('change', () => run(async () => {
 $('banner').hidden = !demo;
 $('banner').textContent = 'Демо-режим: матчи вымышленные, статистика не сохраняется.';
 render();
+$('go').disabled = false;
 // Матчи могли закончиться, пока сайт был закрыт.
 if (!demo && store.pending().length) run(() => service.settlePending());
