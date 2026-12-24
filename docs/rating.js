@@ -4,7 +4,7 @@ import { other } from './logic.js';
 export const RULES = {
   maxOdd: 1.8, // выше: пропуск, или мелкая ставка при рейтинге > 70
   maxOddException: 70,
-  topLeagues: new Set(['eng.1', 'ita.1', 'ger.1']), // АПЛ, Серия A, Бундеслига
+  topLeagues: new Set(['eng.1', 'ita.1', 'ger.1', 'esp.1', 'fra.1', 'usa.1']),
   cups: /\b(cup|copa|coppa|pokal|coupe|ta[çc]a|trophy|champions league|europa league|conference league)\b/i,
   notIntense: /\b(u-?\d\d|women|youth|reserves?)\b/i,
   sizes: [

@@ -4,7 +4,7 @@ import { createDemoSource } from '../docs/demo.js';
 import { favoriteFrom, grade, losingSide, pickLine, settle } from '../docs/logic.js';
 import { decide, matchType, rate, timeWindow } from '../docs/rating.js';
 import { createService } from '../docs/service.js';
-import { createSource, decimalOdd, findCornerEvent, matchStatus, oddFromBook, parseSummary, sameTeam } from '../docs/source.js';
+import { LEAGUES, createSource, decimalOdd, findCornerEvent, matchStatus, oddFromBook, parseSummary, sameTeam } from '../docs/source.js';
 import { createStore, statsOf } from '../docs/store.js';
 
 const memory = () => {
@@ -68,6 +68,8 @@ test('кэф выше 1.8, границы времени, тип матча, н�
   for (const name of ['English FA Cup', 'English Carabao Cup', 'German Cup', 'Coppa Italia', 'UEFA Champions League', 'UEFA Conference League']) {
     assert.equal(matchType({ slug: 'x', name }), 'cup', name);
   }
+  // Каждый чемпионат, за которым следит сайт, может получить «ставить»; кубки проверены по названиям выше.
+  for (const slug of LEAGUES.filter((s) => s.endsWith('.1'))) assert.equal(matchType({ slug, name: '' }), 'top', slug);
   assert.equal(rate(facts({ cornerDeficit: null })).factors.B, null);
 });
 

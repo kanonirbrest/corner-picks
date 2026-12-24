@@ -2,7 +2,7 @@
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
 const GAMMA = 'https://gamma-api.polymarket.com';
 const CLOB = 'https://clob.polymarket.com';
-const LEAGUES = [
+export const LEAGUES = [
   'eng.1', 'ita.1', 'ger.1', 'esp.1', 'fra.1', 'usa.1', 'uefa.champions', 'uefa.europa', 'uefa.europa.conf',
   'eng.fa', 'eng.league_cup', 'ita.coppa_italia', 'ger.dfb_pokal',
 ];
