@@ -2,8 +2,13 @@
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
 const GAMMA = 'https://gamma-api.polymarket.com';
 const CLOB = 'https://clob.polymarket.com';
+// Турниры, по которым ESPN отдаёт угловые, владение, удары и коэффициенты до матча.
 export const LEAGUES = [
-  'eng.1', 'ita.1', 'ger.1', 'esp.1', 'fra.1', 'usa.1', 'uefa.champions', 'uefa.europa', 'uefa.europa.conf',
+  'eng.1', 'ita.1', 'ger.1', 'esp.1', 'fra.1', 'usa.1', 'nor.1', 'swe.1', 'gre.1', 'den.1', 'ned.1', 'por.1',
+  'bel.1', 'tur.1', 'sco.1', 'aut.1', 'eng.2', 'eng.3', 'eng.4', 'ger.2', 'ita.2', 'esp.2', 'fra.2', 'ned.2',
+  'arg.1', 'bra.1', 'bra.2', 'mex.1', 'col.1', 'chi.1', 'per.1', 'ecu.1', 'par.1',
+  'ksa.1', 'jpn.1', 'chn.1', 'aus.1', 'ind.1', 'rsa.1',
+  'uefa.champions', 'uefa.europa', 'uefa.europa.conf', 'conmebol.libertadores', 'conmebol.sudamericana',
   'eng.fa', 'eng.league_cup', 'ita.coppa_italia', 'ger.dfb_pokal',
 ];
 // Если между покупкой и продажей больше 10 центов, рынок пустой и цена ничего не значит.
@@ -102,18 +107,21 @@ export function createSource(fetchFn = (...args) => fetch(...args)) {
     if (!res.ok) throw new Error(`${new URL(url).hostname}: HTTP ${res.status}`);
     return res.json();
   }
-  // ESPN ведёт расписание по времени Нью-Йорка. Сдвиг на 4 часа: поздние матчи MLS идут и после полуночи.
-  const espnDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(Date.now() - 4 * 3_600_000)).replaceAll('-', '');
+  // ESPN ведёт расписание по времени Нью-Йорка. После полуночи там ещё идут вчерашние матчи
+  // Америки и уже начались сегодняшние в Азии, поэтому берём обе даты.
+  const espnDay = (time) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(time)).replaceAll('-', '');
   const summary = async (id) => parseSummary(await get(`${ESPN}/all/summary?event=${id}`));
 
   return {
     /** Идущие матчи всех лиг. failed: лиги, которые не ответили. */
     async liveMatches() {
-      const day = espnDay();
+      const now = Date.now();
+      const days = [...new Set([now, now - 4 * 3_600_000].map(espnDay))];
       const results = await Promise.allSettled(LEAGUES.map(async (slug) => {
-        const board = await get(`${ESPN}/${slug}/scoreboard?dates=${day}`);
-        const league = { slug, name: board.leagues[0].name };
-        return board.events.filter((e) => e.status.type.state === 'in').map((e) => parseEvent(e, league));
+        const boards = await Promise.all(days.map((day) => get(`${ESPN}/${slug}/scoreboard?dates=${day}`)));
+        const league = { slug, name: boards[0].leagues[0].name };
+        const events = new Map(boards.flatMap((b) => b.events).map((e) => [e.id, e]));
+        return [...events.values()].filter((e) => e.status.type.state === 'in').map((e) => parseEvent(e, league));
       }));
       const failed = LEAGUES.filter((_, i) => results[i].status === 'rejected');
       if (failed.length === LEAGUES.length) throw results[0].reason;

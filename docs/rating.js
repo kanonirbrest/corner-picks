@@ -4,9 +4,7 @@ import { other } from './logic.js';
 export const RULES = {
   maxOdd: 1.8, // выше: пропуск, или мелкая ставка при рейтинге > 70
   maxOddException: 70,
-  topLeagues: new Set(['eng.1', 'ita.1', 'ger.1', 'esp.1', 'fra.1', 'usa.1']),
-  cups: /\b(cup|copa|coppa|pokal|coupe|ta[çc]a|trophy|champions league|europa league|conference league)\b/i,
-  notIntense: /\b(u-?\d\d|women|youth|reserves?)\b/i,
+  cups: /\b(cup|copa|coppa|pokal|coupe|ta[çc]a|trophy|champions league|europa league|conference league|libertadores|sudamericana)\b/i,
   sizes: [
     { from: 70, name: 'крупная', sum: '100–170 BYN' },
     { from: 50, name: 'средняя', sum: '40–80 BYN' },
@@ -14,11 +12,7 @@ export const RULES = {
   ],
 };
 
-export function matchType(league) {
-  if (RULES.notIntense.test(league.name)) return 'other';
-  if (RULES.topLeagues.has(league.slug)) return 'top';
-  return RULES.cups.test(league.name) ? 'cup' : 'other';
-}
+export const matchType = (league) => (RULES.cups.test(league.name) ? 'cup' : 'league');
 
 /** Окно по времени: последние 8 минут тайма, во 2-м тайме навал считаем с 70'. */
 export function timeWindow(status, m) {
@@ -28,7 +22,7 @@ export function timeWindow(status, m) {
 }
 
 const TIME = { push: 35, open: 15, early: 15, closed: 0 };
-const TYPE = { cup: 10, top: 5, other: 0 };
+const TYPE = { cup: 10, league: 5 };
 
 /** Факты о матче со стороны фаворита. null означает «нет данных». */
 export function factsFrom(match, side, cornersAvg) {
@@ -65,7 +59,6 @@ export function hardFilters(f) {
   const window = timeWindow(f.status, f.minute);
   if (window === 'early') reasons.push('1-й тайм раньше последних 8 минут');
   if (window === 'closed') reasons.push('перерыв или дополнительное время');
-  if (f.type === 'other') reasons.push('не топ-лига и не кубок');
   return reasons;
 }
 

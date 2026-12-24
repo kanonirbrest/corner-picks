@@ -19,6 +19,7 @@ input { width: 90px; } button { cursor: pointer; } button:disabled { opacity: .5
 #found { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
 .card h3 { margin: 4px 0; font-size: 17px; } .card p { margin: 4px 0; }
+.card form { gap: 8px; margin: 8px 0; } .card form label { justify-content: space-between; width: 100%; }
 .bet { font-weight: 600; }
 .chance strong { font-size: 28px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .sub { margin-top: 32px; }

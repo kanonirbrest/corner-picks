@@ -4,7 +4,7 @@ import { createDemoSource } from '../docs/demo.js';
 import { favoriteFrom, grade, losingSide, pickLine, settle } from '../docs/logic.js';
 import { decide, matchType, rate, timeWindow } from '../docs/rating.js';
 import { createService } from '../docs/service.js';
-import { LEAGUES, createSource, decimalOdd, findCornerEvent, matchStatus, oddFromBook, parseSummary, sameTeam } from '../docs/source.js';
+import { createSource, decimalOdd, findCornerEvent, matchStatus, oddFromBook, parseSummary, sameTeam } from '../docs/source.js';
 import { createStore, statsOf } from '../docs/store.js';
 
 const memory = () => {
@@ -17,7 +17,7 @@ const setup = (source = createDemoSource()) => {
 };
 const facts = (over = {}) => ({
   status: '2H', minute: 77, cornerDeficit: 3, cornersAvg: 7, opponentRed: false,
-  goalDiff: -3, possession: 65, shots: 15, type: 'top', ...over,
+  goalDiff: -3, possession: 65, shots: 15, type: 'league', ...over,
 });
 
 test('фаворит и проигрывающая сторона', () => {
@@ -64,12 +64,10 @@ test('кэф выше 1.8, границы времени, тип матча, н�
   assert.equal(timeWindow('1H', 37), 'early');
   assert.equal(timeWindow('1H', 38), 'push');
   assert.equal(timeWindow('HT', 45), 'closed');
-  assert.equal(matchType({ slug: 'ita.1', name: 'Italian Serie A' }), 'top');
-  for (const name of ['English FA Cup', 'English Carabao Cup', 'German Cup', 'Coppa Italia', 'UEFA Champions League', 'UEFA Conference League']) {
+  assert.equal(matchType({ name: 'Norwegian Eliteserien' }), 'league');
+  for (const name of ['English FA Cup', 'English Carabao Cup', 'German Cup', 'Coppa Italia', 'UEFA Champions League', 'UEFA Conference League', 'CONMEBOL Libertadores']) {
     assert.equal(matchType({ slug: 'x', name }), 'cup', name);
   }
-  // Каждый чемпионат, за которым следит сайт, может получить «ставить»; кубки проверены по названиям выше.
-  for (const slug of LEAGUES.filter((s) => s.endsWith('.1'))) assert.equal(matchType({ slug, name: '' }), 'top', slug);
   assert.equal(rate(facts({ cornerDeficit: null })).factors.B, null);
 });
 
@@ -116,7 +114,7 @@ test('полный цикл: нашли, оценили, не задвоили, 
   const { store, service } = setup();
   const first = await service.check(2);
   assert.deepEqual(first.found.map((p) => [p.id, p.verdict, p.change]), [['1', 'bet', 'new'], ['2', 'skip', 'new']]);
-  assert.deepEqual([first.found[0].line, first.noCorners], [5.5, ['Демо Норд – Демо Зюйд']]);
+  assert.deepEqual([first.found[0].line, first.needPrice.map((c) => c.base.home)], [5.5, ['Демо Норд']]);
   assert.ok((await service.check(2)).found.every((p) => p.change === 'same'));
   assert.equal(store.all().length, 2);
   assert.deepEqual(await service.settlePending(), { pending: 2, settled: 2, failed: 0 });
@@ -154,4 +152,32 @@ test('перенос статистики в другой браузер', async
   copy.import(store.export());
   assert.equal(copy.get('1').status, 'won');
   assert.throws(() => copy.import('[{"id":1}]'), /не файл статистики/);
+});
+
+test('кэф букмекера: проверка ввода, вердикт и расчёт', async () => {
+  const { store, service } = setup();
+  const [c] = (await service.check(2)).needPrice;
+  assert.throws(() => service.addPrice(c, 5.3, 1.6), /Линия/);
+  assert.throws(() => service.addPrice(c, 3.5, 1.6), /уже 5 угловых/);
+  assert.throws(() => service.addPrice(c, 7.5, 1), /Кэф/);
+  assert.equal(store.get('5'), undefined);
+  const p = service.addPrice(c, 7.5, 1.75);
+  assert.deepEqual([p.rating, p.verdict, p.priceFrom], [c.rating, 'bet', 'manual']);
+  const again = await service.check(2);
+  assert.deepEqual([again.needPrice.length, again.found.find((x) => x.id === '5').change], [0, 'same']);
+  await service.settlePending();
+  assert.equal(store.get('5').status, 'won');
+});
+
+test('после полуночи в Нью-Йорке запрашиваются обе даты без дублей', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-08-15T05:30:00Z') });
+  const urls = [];
+  const event = { id: '7', date: 'x', status: { type: { state: 'in', name: 'STATUS_FIRST_HALF' }, period: 1, displayClock: "30'" },
+    competitions: [{ competitors: ['home', 'away'].map((homeAway) => ({ homeAway, id: homeAway, score: '0', team: { displayName: homeAway } })) }] };
+  const source = createSource(async (url) => {
+    urls.push(url);
+    return Response.json({ leagues: [{ name: 'X' }], events: url.includes('/jpn.1/') ? [event] : [] });
+  });
+  assert.equal((await source.liveMatches()).matches.length, 1);
+  assert.ok(urls.some((u) => u.endsWith('jpn.1/scoreboard?dates=20260814')) && urls.some((u) => u.endsWith('jpn.1/scoreboard?dates=20260815')));
 });

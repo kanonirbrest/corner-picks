@@ -70,23 +70,52 @@ function render() {
   if (!picks.length) $('picks').append(el('tr', {}, el('td', { colSpan: 9, className: 'muted', textContent: 'Пока пусто. Нажмите «Проверить» во время матчей.' })));
 }
 
-function renderReport(r) {
-  $('found').replaceChildren(...r.found.map((p) => el('article', { className: p.verdict === 'bet' ? 'card bet-now' : 'card' },
+const card = (p) => el('article', { className: p.verdict === 'bet' ? 'card bet-now' : 'card' },
     el('div', { className: 'muted', textContent: p.league }),
     el('h3', { textContent: `${p.home} ${p.score} ${p.away}` }),
     el('p', { className: 'muted', textContent: `${p.minute ?? '?'}′ · фаворит ${team(p)}, до матча ${p.favoriteOdd.toFixed(2)}` }),
     el('p', { className: 'bet', textContent: bet(p) }),
     el('p', { className: 'chance' }, el('strong', { textContent: `${p.rating}%` }), ' наша оценка прохода'),
     el('p', { className: `verdict ${p.verdict === 'bet' ? 'won' : 'lost'}`, textContent: p.verdict === 'bet' ? `Ставить: ${p.stake}` : 'Пропустить' }),
-    el('p', { className: 'muted', textContent: `Цена рынка ${p.odd.toFixed(2)}, это ${(100 / p.odd).toFixed(0)}%. Edge ${signed(p.edge * 100)}%` }),
+    el('p', { className: 'muted', textContent: `${p.priceFrom === 'manual' ? 'Кэф букмекера' : 'Цена рынка'} ${p.odd.toFixed(2)}, это ${(100 / p.odd).toFixed(0)}%. Edge ${signed(p.edge * 100)}%` }),
     ...(p.details.reasons.length ? [el('p', { className: 'muted', textContent: `Почему: ${p.details.reasons.join(', ')}` })] : []),
     breakdown(p),
-    el('p', { className: 'muted', textContent: CHANGE[p.change] }))));
+    el('p', { className: 'muted', textContent: CHANGE[p.change] }));
+
+/** Матч без цены на рынке: линию и кэф вводит пользователь. */
+function priceCard(c) {
+  const { base } = c;
+  const line = el('input', { type: 'number', min: 0, step: 0.5, required: true, value: (c.corners ?? 0) + 1.5 });
+  const odd = el('input', { type: 'number', min: 1.01, max: 100, step: 0.01, required: true, placeholder: '1.60' });
+  const error = el('p', { className: 'lost' });
+  const form = el('form', {},
+    el('label', {}, 'Угловых больше', line), el('label', {}, 'Кэф букмекера', odd), el('button', { textContent: 'Записать' }));
+  const node = el('article', { className: 'card' },
+    el('div', { className: 'muted', textContent: base.league }),
+    el('h3', { textContent: `${base.home} ${base.score} ${base.away}` }),
+    el('p', { className: 'muted', textContent: `${base.minute}′ · фаворит ${team(base)}, до матча ${base.favoriteOdd.toFixed(2)}, угловых сейчас ${c.corners ?? 'нет данных'}` }),
+    el('p', { className: 'chance' }, el('strong', { textContent: `${c.rating}%` }), ' наша оценка прохода'),
+    breakdown(c),
+    el('p', { className: 'muted', textContent: 'На рынке цены нет. Введите линию и кэф своего букмекера:' }), form, error);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    try {
+      node.replaceWith(card(service.addPrice(c, Number(line.value), Number(odd.value))));
+      render();
+    } catch (err) {
+      error.textContent = err.message;
+    }
+  });
+  return node;
+}
+
+function renderReport(r) {
+  $('found').replaceChildren(...r.found.map(card), ...r.needPrice.map(priceCard));
   const lines = [
-    r.found.length ? `Подходящих матчей: ${r.found.length}, из них ставить: ${r.found.filter((p) => p.verdict === 'bet').length}.` : 'Подходящих матчей сейчас нет.',
+    r.found.length + r.needPrice.length
+      ? `Подходящих матчей: ${r.found.length + r.needPrice.length}, из них ставить: ${r.found.filter((p) => p.verdict === 'bet').length}, без цены: ${r.needPrice.length}.` : 'Подходящих матчей сейчас нет.',
     `В лайве ${r.live}, кто-то проигрывает в ${r.losing}.`,
   ];
-  if (r.noCorners.length) lines.push(`Фаворит проигрывает, но цены на его угловые нет: ${r.noCorners.join(', ')}.`);
   if (r.noFavorite) lines.push(`Фаворит неизвестен: ${r.noFavorite}.`);
   if (r.errors.length) lines.push(`Не всё удалось проверить: ${r.errors.join('; ')}.`);
   say(lines.join('\n'));
