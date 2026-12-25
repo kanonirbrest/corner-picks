@@ -2,8 +2,11 @@
   "name": "bets",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=22" },
   "scripts": {
     "start": "python3 -m http.server 3100 --bind 127.0.0.1 --directory docs",
+    "bot": "node --env-file-if-exists=.env bot/index.js",
+    "bot:demo": "DEMO=1 node --env-file-if-exists=.env bot/index.js",
     "test": "node --test"
   }
 }
